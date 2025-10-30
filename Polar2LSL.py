@@ -138,11 +138,23 @@ async def main(ADDRESS, OUTLET):
             ]
 
             await asyncio.gather(*tasks)
-    except:
-        pass
+    except Exception as e:
+        print("[!] ERROR:", repr(e))
+        raise
 
 
 if __name__ == "__main__":
+    # import asyncio
+    # from bleak import BleakScanner
+
+    # async def find_polar():
+    #     devices = await BleakScanner.discover(timeout=6.0)
+    #     for d in devices:
+    #         if d.name and "Polar" in d.name:
+    #             print(d.name, d.address)
+
+    # asyncio.run(find_polar())
+
     try:
         opts, args = getopt.getopt(sys.argv[1:],"ha:s:",["ADDRESS=","STREAMNAME="])
     except getopt.GetoptError:
@@ -150,7 +162,7 @@ if __name__ == "__main__":
         sys.exit(2)
     # Defaults:
     STREAMNAME = 'PolarBand'
-    ADDRESS = "C7:4C:DA:51:37:51"
+    ADDRESS = "24:AC:AC:06:9E:12"
     #ADDRESS = "C9:09:F1:4C:AA:4D"
     
     for opt, arg in opts:
