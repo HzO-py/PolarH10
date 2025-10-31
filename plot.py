@@ -1,4 +1,5 @@
-from pylsl import resolve_stream, StreamInlet
+from time import time as unix_now
+from pylsl import resolve_stream, StreamInlet, local_clock
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 from collections import deque
@@ -33,18 +34,30 @@ def ts_to_int(ts: float):
 
 def keyPressEvent(evt):
     if evt.key() == QtCore.Qt.Key_M:
-        ts = inlet.local_clock() + inlet.time_correction()
-        flush_buffer.append([ts_to_int(ts),"","MARK"])
-        print("<< MARK >>")
+        now_lsl  = local_clock()
+        now_unix = unix_now()
+        offset   = now_unix - now_lsl 
+
+        ts_lsl   = now_lsl + inlet.time_correction()   
+        ts_unix  = ts_lsl + offset                     
+
+        flush_buffer.append([ts_unix, '', "MARK"])
+        print("<< MARK >>  UTC:", datetime.utcfromtimestamp(ts_unix).isoformat())
 win.keyPressEvent = keyPressEvent
 
 def update_plot():
     chunk, stamps = inlet.pull_chunk(timeout=0.0, max_samples=FS//2)
     if stamps:
-        for (v,), ts in zip(chunk, stamps):
-            ecg_val = int(v)
+        now_lsl  = local_clock()
+        now_unix = unix_now()
+        offset   = now_unix - now_lsl                  
+
+        for (v,), ts_lsl in zip(chunk, stamps):
+            ecg_val = float(v)                          
+            ts_unix = ts_lsl + offset                  
             buf.append(ecg_val)
-            flush_buffer.append([ts_to_int(ts), ecg_val, ""])
+            flush_buffer.append([ts_unix, ecg_val, ""])
+
         curve.setData(list(buf)[-buf_len:])
 
 plot_timer = QtCore.QTimer()
