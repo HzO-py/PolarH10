@@ -1,4 +1,4 @@
-from pylsl import StreamInfo, StreamOutlet
+from pylsl import StreamInfo, StreamOutlet, local_clock
 import asyncio
 import aioconsole 
 import os
@@ -67,19 +67,45 @@ def StartStream(STREAMNAME):
     return StreamOutlet(info, 74, 360)
 
 
+# ---- device->lsl time mapping (relative) ----
+_dev0_ns = None   # first seen device timestamp (ns)
+_lsl0    = None   # local_clock() at first packet
+FS       = ECG_SAMPLING_FREQ
+DT       = 1.0 / FS
 
-## Bit conversion of the Hexadecimal stream
 def data_conv(sender, data: bytearray):
-    #global OUTLET
-    if data[0] == 0x00:
-        print(".", end = '', flush=True)
-        step = 3
-        samples = data[10:]
-        offset = 0
-        while offset < len(samples):
-            ecg = convert_array_to_signed_int(samples, offset, step)
-            offset += step
-            OUTLET.push_sample([ecg])
+    global _dev0_ns, _lsl0
+
+    if not data or data[0] != 0x00:
+        return
+    if len(data) < 11:
+        return
+
+    dev_ts_last_ns = int.from_bytes(data[1:9], byteorder="little", signed=False)
+
+    samples = data[10:]
+    step = 3
+    if (len(samples) % step) != 0:
+        return
+    n = len(samples) // step
+    if n <= 0:
+        return
+
+    if _dev0_ns is None:
+        _dev0_ns = dev_ts_last_ns
+        _lsl0 = local_clock()
+
+    ts_last_lsl = _lsl0 + (dev_ts_last_ns - _dev0_ns) * 1e-9
+
+    offset = 0
+    for i in range(n):
+        ecg = convert_array_to_signed_int(samples, offset, step)
+        offset += step
+
+        ts_i = ts_last_lsl - (n - 1 - i) * DT
+        OUTLET.push_sample([float(ecg)], timestamp=ts_i)
+
+
             
 
 def convert_array_to_signed_int(data, offset, length):
@@ -144,16 +170,7 @@ async def main(ADDRESS, OUTLET):
 
 
 if __name__ == "__main__":
-    # import asyncio
-    # from bleak import BleakScanner
 
-    # async def find_polar():
-    #     devices = await BleakScanner.discover(timeout=6.0)
-    #     for d in devices:
-    #         if d.name and "Polar" in d.name:
-    #             print(d.name, d.address)
-
-    # asyncio.run(find_polar())
 
     try:
         opts, args = getopt.getopt(sys.argv[1:],"ha:s:",["ADDRESS=","STREAMNAME="])
@@ -179,7 +196,7 @@ if __name__ == "__main__":
 
     OUTLET = StartStream(STREAMNAME)
     
-    os.environ["PYTHONASYNCIODEBUG"] = str(1)
+    # os.environ["PYTHONASYNCIODEBUG"] = str(1)
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     loop.run_until_complete(main(ADDRESS, OUTLET))

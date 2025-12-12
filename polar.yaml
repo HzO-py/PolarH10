@@ -44,4 +44,3 @@ dependencies:
       - pyqtgraph==0.13.3
       - pyxdf==1.16.8
       - typing-extensions==4.13.2
-prefix: C:\Users\a5422\miniconda3\envs\polar
